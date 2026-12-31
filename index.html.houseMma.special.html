@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HouseMma</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fb;--card:#fff;--ink:#263042;--mat:#e8606f;--line:#26304214;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--bg:#171b24;--card:#252b38;--ink:#eef1f7;--line:#eef1f71c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:19px system-ui,sans-serif}
+#app{max-width:480px;margin:auto;padding:16px}h1{font:800 34px system-ui;text-align:center;margin:8px 0 16px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px;width:100%;margin:6px 0}
+button{font-weight:700;font-size:21px;min-height:68px}button.m{background:var(--mat);border-color:var(--mat);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}.grid button{aspect-ratio:1;margin:0;white-space:pre-line;font-size:22px;line-height:1.7}
+.streak{text-align:center;background:var(--card);border-radius:22px;padding:14px;font:800 38px system-ui}.center{text-align:center}
+.row{display:flex;gap:6px;align-items:center}.row>*{flex:1;min-width:0}.big{font:900 76px system-ui;text-align:center;font-variant-numeric:tabular-nums}
+#lane{position:relative;height:56vh;overflow:hidden;border:2px solid var(--line);border-radius:22px}
+#hit{position:absolute;left:0;right:0;bottom:8px;height:86px;border:4px dashed var(--mat)}
+.pad{position:absolute;left:12%;right:12%;height:80px;border-radius:40px;color:#111;border:4px solid #111;text-align:center;font:900 24px/72px system-ui}
+.bar{background:var(--mat);height:14px;margin:2px 0 8px;min-width:2px}
+#ring{position:relative;height:56vh;background:#1b2130;border-radius:22px;overflow:hidden}#ring i{position:absolute}#ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:40px;color:#fff}
+.land #app{max-width:none;padding:6px}.land h1{display:none}.land h2{margin:2px}.land button{min-height:0;padding:6px;margin:2px 0}.land #lane,.land #ring{height:calc(100vh - 140px);min-height:200px}.land .big{font-size:56px}
+</style></head><body><main id="app"></main>
+<script>
+const $=i=>document.getElementById(i),app=$('app');
+const STRIKES={jab:['Jab','#ffffff'],cross:['Cross','#d8dee3'],hook:['Kroşe','#ffd60a'],upper:['Aparkat','#ff5a5f'],elbow:['Dirsek','#5aa9ff'],knee:['Diz','#c08bff'],low:['Low kick','#57d68d'],high:['High kick','#ff9f43'],mid:['Middle kick','#2ed1c3'],teep:['Teep (ön tekme)','#c5e063'],over:['Overhand','#ff7ab6'],body:['Gövde kroşesi','#f4a261'],bodyj:['Gövde direkti','#a8dadc']};
+const LEVELS={'Başlangıç':[2200,['jab','cross','hook']],'Orta':[1600,['jab','cross','hook','upper','knee','low']],'İleri':[1100,Object.keys(STRIKES)]};
+Object.values(LEVELS).forEach(l=>l[1]=Object.keys(STRIKES));
+const MOVES=['Normal şınav','Geniş şınav','Elmas şınav','Diz üstü şınav','Eğimli şınav','Pike şınav','Squat','Mekik','Burpee','Lunge','İp atlama'];
+const WARM={'Isınma':['Yerinde koşu','Kol çevirme','Kalça çevirme','Jumping jack','Hafif gölge boksu'],'Esneme':['Ön bacak esnetme','Arka bacak esnetme','Kalça açma','Omuz esnetme','Boyun esnetme']};
+let data={people:{},colors:{}},cur=null,timers=[],raf=0;
+try{data=JSON.parse(localStorage.getItem('dojo'))||data}catch{}
+const save=()=>{try{localStorage.setItem('dojo',JSON.stringify(data))}catch{alert('Kayıt yapılamadı')}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const me=()=>data.people[cur],today=()=>me().days[day()]??={};
+const add=(k,n)=>{today()[k]=(today()[k]||0)+n;save()};
+const color=k=>data.colors[k]||STRIKES[k][1];
+function stop(){document.body.classList.remove('land');timers.forEach(clearInterval);timers=[];cancelAnimationFrame(raf);window.speechSynthesis?.cancel()}
+const THEMES={'Varsayılan':null,'Kızıl':['#23080c','#42121a','#fff1f1','#e02440','#ff8a9a40'],'Galaksik':['radial-gradient(#fff6 1px,#0000 2px) 0 0/70px 70px fixed,linear-gradient(160deg,#0b0724,#2a1458) fixed','#251a52','#f1ecff','#7c4dff','#b9a4ff40'],'Neon':['#05070a','#0d141c','#e9fff8','#c4008c','#00ffd5']};
+function theme(){const t=THEMES[data.theme],st=document.documentElement.style;['--bg','--card','--ink','--mat','--line'].forEach((v,i)=>t?st.setProperty(v,t[i]):st.removeProperty(v))}
+let ac;function beep(f=880){if(data.mute)return;try{ac??=new AudioContext();ac.resume();const o=ac.createOscillator();o.frequency.value=f;o.connect(ac.destination);o.start();o.stop(ac.currentTime+.15)}catch{}}
+function say(t){if(data.mute)return;if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.rate=1.2;speechSynthesis.speak(u)}else beep()}
+function show(title,html,back=home){stop();app.innerHTML=`<h1>${title}</h1>${html}`;if(back)btn('Geri',back)}
+function btn(text,fn,cls='',box=app){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;box.append(b);return b}
+function grid(){const d=document.createElement('div');d.className='grid';app.append(d);return d}
+function row(){const d=document.createElement('div');d.className='row';app.append(d);return d}
+
+function people(){theme();show('Kim çalışacak?','',null);
+ const g=grid();Object.keys(data.people).forEach(n=>btn('🥊\n'+n,()=>{cur=n;home()},'',g));
+ app.insertAdjacentHTML('beforeend','<input id="n" maxlength="14" placeholder="Yeni kişinin adı"><select id="lv">'+Object.keys(LEVELS).map(l=>`<option>${l}</option>`).join('')+'</select>');
+ btn('Kişi ekle',()=>{const n=$('n').value.trim();if(!n||data.people[n]||n in {})return;data.people[n]={level:$('lv').value,days:{}};save();cur=n;home()},'m')}
+function streak(){const d=new Date(),ds=me().days;if(!Object.keys(ds[day(d)]||{}).length)d.setDate(d.getDate()-1);let n=0;while(Object.keys(ds[day(d)]||{}).length){n++;d.setDate(d.getDate()-1)}return n}
+function home(){const t=me().days[day()]||{},ok=k=>t[k]?'✅':'⬜';
+ show('HouseMma',`<p class="center">Merhaba ${esc(cur)}</p><div class="streak">🔥 ${streak()} gün seri</div><p class="center">${ok('Isınma')} Isınma &nbsp; ${ok('Plank (sn)')} Plank &nbsp; ${ok('Padwork raunt')} Padwork</p>`,null);
+ btn('▶️ Hazır antrenman',ready,'m');const g=grid();[['🤸\nIsınma',warm],['⏱️\nPlank',plank],['💪\nŞınav',moves],['🥊\nPadwork',()=>padSetup(false)],['🗣️\nGölge boksu',()=>padSetup(true)],['⚔️\nSparring',()=>sparSetup()],['⚡\nRefleks',()=>sparSetup(true)],['📝\nNotlar',notes],['📈\nGelişim',progress],['🔗\nKombo',combos],['💾\nYedek',backup],['🏆\nRekorlar',records],['📖\nTeknik',tips],['⚙️\nAyarlar',settings],['❓\nNasıl?',help],['ℹ️\nHakkında',about],['👥\nKişi',people]].forEach(([x,f])=>btn(x,f,'',g))}
+
+function warm(){show('Isınma ve esneme','<p>Her hareket 30 saniye.</p>');const g=grid();Object.keys(WARM).forEach(k=>btn(k,()=>runWarm(k),'',g))}
+function runWarm(k,next){let i=0,t=30;show(k,'<h2 id="w" class="center"></h2><div class="big" id="s"></div>',next?home:warm);
+ const draw=()=>{$('w').textContent=WARM[k][i];$('s').textContent=t};draw();say(WARM[k][0]);
+ timers.push(setInterval(()=>{if(--t<=0){i++;t=30;if(i>=WARM[k].length){add(k,1);beep();return (next||home)()}say(WARM[k][i])}draw()},1000))}
+function ready(){show('Hazır antrenman','<p>1) Isınma<br>2) 1 raunt padwork<br>3) Şınav<br>4) Esneme</p><p>Etrafın boş olsun. Ağrı olursa dur.</p>');
+ btn('Başla',()=>runWarm('Isınma',()=>fight(false,120,1,0,LEVELS[me().level],()=>water(()=>count('Normal şınav',()=>runWarm('Esneme',()=>show('Bitti!','<p class="center">Eline sağlık 👊</p>')))))),'m')}
+const TIPS={'Jab':['Ön elle düz vur, hemen çeneye geri çek.','Diğer elin yüzünü korusun.'],'Cross':['Arka ayağın topuğunu döndür, kalçayla it.','Dirseği sonuna kadar kilitleme.'],'Kroşe':['Dirsek yaklaşık 90 derece, gövdeyle dön.','Kolu geriye açıp savurma.'],'Aparkat':['Dizleri hafif kır, güç bacaktan gelsin.','Eli aşağı çok indirme.'],'Dirsek':['Yakın mesafe: el göğse yakın, gövdeyle dön.','Havada kontrollü vur.'],'Diz':['Kalçanı öne it, ellerin yukarıda kalsın.','Destek ayağının parmak ucuna yüksel.'],'Low kick':['Destek ayağını dışa çevir, kalçayı döndür.','Kaval kemiğiyle vur; havada yavaş başla.'],'High kick':['Önce ısın, esnekliğin kadar yükselt.','Destek ayağını iyice döndür, zorlama.']};
+function tips(){show('Teknik rehberi',Object.entries(TIPS).map(([k,v])=>`<h2>${k}</h2><p>${v.join('<br>')}</p>`).join(''))}
+function records(){const best={};Object.values(me().days).forEach(d=>['Plank (sn)',...MOVES].forEach(m=>{if(d[m]>(best[m]||0))best[m]=+d[m]}));
+ show('Rekorlarım','<p class="center">Bir günde en iyi sonuçların</p>'+(Object.entries(best).map(([k,v])=>`<div class="streak">🏆 ${v}<br><small>${esc(k)}</small></div><br>`).join('')||'<p class="center">Henüz kayıt yok.</p>'))}
+
+function plank(){show('Plank','<div class="big" id="s">0.0</div>');let t0=0;
+ const b=btn('Başlat',()=>{if(!t0){t0=performance.now();b.textContent='Düştüm, durdur';beep();timers.push(setInterval(()=>$('s').textContent=((performance.now()-t0)/1000).toFixed(1),100))}
+ else{const s=Math.round((performance.now()-t0)/100)/10;show('Kaydedilsin mi?',`<div class="big">${s} sn</div>`,null);
+  btn('Evet',()=>{(today()['Plank']??=[]).push(s);today()['Plank (sn)']=Math.max(today()['Plank (sn)']||0,s);save();plank()},'m');btn('Hayır',plank)}},'m')}
+
+function moves(){show('Egzersizler','<p>Bir harekete dokun.</p>');const g=grid();MOVES.forEach(m=>btn(cant(m)?'❌ '+m:m,()=>count(m),'',g))}
+const cant=m=>Object.values(me().days).some(d=>d['Yapılamayan']?.includes(m));
+function clearCant(m){Object.values(me().days).forEach(d=>{if(!d['Yapılamayan']?.includes(m))return;d['Yapılamayan']=d['Yapılamayan'].filter(x=>x!==m);if(!d['Yapılamayan'].length)delete d['Yapılamayan'];if(d[m]===0)delete d[m]});save()}
+function count(m,next){const go=next||moves;let n=0;show(m,'<div class="big" id="s">0</div>',next?home:moves);const r=row();
+ [-1,1,5,10].forEach(x=>btn((x>0?'+':'')+x,()=>{n=Math.max(0,n+x);$('s').textContent=n},'',r));
+ btn('Bitti',()=>{if(!n)return;show('Kaydedilsin mi?',`<div class="big">${n}</div><p style="text-align:center">${m}</p>`,null);btn('Evet',()=>{add(m,n);clearCant(m);go()},'m');btn('Hayır',go)},'m');if(next)btn('Geç',next);
+ cant(m)?btn('✅ Artık yapabiliyorum',()=>{clearCant(m);count(m,next)}):btn('Yapamadım',()=>{today()[m]??=0;(today()['Yapılamayan']??=[]).includes(m)||today()['Yapılamayan'].push(m);save();go()})}
+
+function padSetup(shadow){show(shadow?'Gölge boksu':'Padwork',`<p>Etrafında boş alan olsun.</p>Raunt (saniye)<select id="r"><option>60</option><option selected>120</option><option>180</option></select>Raunt sayısı<select id="c"><option>1</option><option selected>3</option><option>5</option></select>Dinlenme (saniye)<select id="d"><option>30</option><option selected>60</option></select>Hız<select id="h">${Object.keys(LEVELS).map(l=>`<option ${l===me().level?'selected':''}>${l}</option>`).join('')}</select>Kombo<select id="k"><option value="">Rastgele</option>${(me().combos||[]).map((x,i)=>`<option value="${i}">${x.map(y=>esc(y[1])).join(', ')}</option>`).join('')}</select>`);
+ btn('Başla',()=>fight(shadow,+$('r').value,+$('c').value,+$('d').value,LEVELS[$('h').value],null,$('k').value===''?null:me().combos[+$('k').value]),'m')}
+function rotate(start,back){show('Telefonu çevir','<div class="big">📱↻</div><p class="center">Başlamak için telefonu yatay tut. Otomatik döndürme açık olsun.</p>',back);
+ timers.push(setInterval(()=>{if(innerWidth>innerHeight)start()},300))}
+function countdown(start,back){let n=data.count||3;show('Hazırlan','<div class="big" id="s">'+n+'</div>',back);document.body.classList.add('land');beep(660);
+ timers.push(setInterval(()=>{if(--n<=0)return start();$('s').textContent=n;beep(660)},1000))}
+function fight(shadow,len,rounds,rest,[gap,pool],next,combo,ready){let ci=0;
+ if(innerHeight>=innerWidth)return rotate(()=>fight(shadow,len,rounds,rest,[gap,pool],next,combo),next?home:()=>padSetup(shadow));
+ if(!ready)return countdown(()=>fight(shadow,len,rounds,rest,[gap,pool],next,combo,true),next?home:()=>padSetup(shadow));
+ show(shadow?'Gölge boksu':'Padwork','<h2 id="st"></h2>'+(shadow?'<div class="big" id="say">Hazır</div>':'<div id="lane"><div id="hit"></div></div>'),next?home:()=>padSetup(shadow));document.body.classList.add('land');
+ let round=1,resting=false,left=len,pads=[],wait=1000,last=performance.now(),paused=false;
+ const pick=()=>{if(combo)return combo[ci++%combo.length];const k=pool[Math.random()*pool.length|0],side=k==='jab'?'Sol':k==='cross'?'Sağ':Math.random()<.5?'Sol':'Sağ';return[k,k==='jab'||k==='cross'?STRIKES[k][0]:side+' '+STRIKES[k][0].toLowerCase(),side]};
+ const p=btn('Duraklat',()=>{paused=!paused;p.textContent=paused?'Devam et':'Duraklat'});app.insertBefore(p,app.lastChild);
+ const head=()=>$('st').textContent=(resting?'💧 Su iç, nefes al: ':'Raunt '+round+'/'+rounds+', ')+left+' sn';head();beep();
+ timers.push(setInterval(()=>{if(paused)return;if(--left<=0){beep(440);
+   if(resting){resting=false;round++;left=len}else{add('Padwork raunt',1);if(round>=rounds){stop();$('st').textContent='Bitti, eline sağlık!';if(next)next();return}resting=true;left=rest;say('Su molası');pads.forEach(x=>x.e.remove());pads=[]}}head()},1000));
+ const loop=now=>{const dt=Math.min(now-last,100);last=now;
+  if(!paused&&!resting){wait-=dt;
+   if(wait<=0){const[k,text]=pick();
+    if(shadow){const n=combo?combo.length:1+(Math.random()*(gap<1500?3:2)|0),c=[text,...Array.from({length:n-1},()=>pick()[1])];$('say').textContent=c.join(', ');$('say').style.fontSize='34px';say(c.join(', '));wait=gap*(n+1)}
+    else{const e=document.createElement('div');e.className='pad';e.textContent=text;e.style.background=color(k);$('lane').append(e);pads.push({e,y:-90});wait=gap}}
+   if(!shadow){const h=$('lane').clientHeight;pads=pads.filter(x=>{x.y+=dt*h/3200;x.e.style.top=x.y+'px';if(x.y>h){x.e.remove();return false}return true})}}
+  raf=requestAnimationFrame(loop)};raf=requestAnimationFrame(loop)}
+
+function sparSetup(only){show(only?'Refleks':'Sparring','<p>Kırmızı olan yerden saldırı geliyor: ters tarafa kaç. '+(only?'Sadece kaçıyorsun.':'Ortada yazı çıkarsa vur.')+' Etrafın boş olsun.</p>Hız<select id="h">'+Object.keys(LEVELS).map(l=>`<option ${l===me().level?'selected':''}>${l}</option>`).join('')+'</select>Süre<select id="r"><option value="60">1 dakika</option><option value="120" selected>2 dakika</option><option value="180">3 dakika</option></select>');
+ btn('Başla',()=>spar(LEVELS[$('h').value],+$('r').value,only===true),'m')}
+function spar([gap,pool],left,only,ready){if(innerHeight>=innerWidth)return rotate(()=>spar([gap,pool],left,only),()=>sparSetup(only));
+ if(!ready)return countdown(()=>spar([gap,pool],left,only,true),()=>sparSetup(only));show(only?'Refleks':'Sparring','<h2 class="center" id="st"></h2><div id="ring"><i></i><b>Hazır</b></div>',()=>sparSetup(only));document.body.classList.add('land');
+ const zone=$('ring').firstChild,text=$('ring').lastChild,head=()=>$('st').textContent=left+' sn';head();
+ const DEF=[['left:0;top:0;bottom:0;width:40%','Sağa kaç ➡️'],['right:0;top:0;bottom:0;width:40%','⬅️ Sola kaç'],['left:0;right:0;top:0;height:40%','Eğil ⬇️'],['left:0;right:0;bottom:0;height:40%','Zıpla ⬆️']];
+ let wait=Math.round(gap*1.3/100),age=0;
+ timers.push(setInterval(()=>{age++;if(age===8){zone.style.cssText='';text.style.color='';text.textContent=''}
+  if(--wait>0)return;wait=Math.round(gap*1.3/100);age=0;beep();zone.style.cssText='';text.style.color='';
+  if(only||Math.random()<.5){const d=DEF[Math.random()*4|0];zone.style.cssText=d[0]+';background:#e5273f';text.textContent=d[1]}
+  else{const k=pool[Math.random()*pool.length|0];text.style.color=color(k);text.textContent=(k==='jab'?'':k==='cross'?'':Math.random()<.5?'Sol ':'Sağ ')+STRIKES[k][0]+'!'}},100));
+ timers.push(setInterval(()=>{if(--left<=0){stop();zone.style.cssText='';text.style.color='';text.textContent='Bitti!';add(only?'Refleks raunt':'Sparring raunt',1)}head()},1000))}
+function notes(){show('Not defteri','<textarea id="not" rows="14" placeholder="Notunu yaz, kendiliğinden kaydedilir"></textarea>');$('not').value=me().note||'';$('not').oninput=e=>{me().note=e.target.value;save()}}
+
+function combos(){const list=me().combos??=[];let c=[],side='Sol';
+ show('Kombo oluştur','<h2 id="cv" class="center">Vuruş seç</h2>');
+ const sb=btn('Taraf: Sol (değiştir)',()=>{side=side==='Sol'?'Sağ':'Sol';sb.textContent='Taraf: '+side+' (değiştir)'});
+ const g=grid();Object.keys(STRIKES).forEach(k=>btn(STRIKES[k][0],()=>{c.push([k,k==='jab'||k==='cross'?STRIKES[k][0]:side+' '+STRIKES[k][0].toLowerCase()]);$('cv').textContent=c.map(x=>x[1]).join(', ')},'',g));
+ btn('Son vuruşu sil',()=>{c.pop();$('cv').textContent=c.map(x=>x[1]).join(', ')||'Vuruş seç'});
+ btn('Komboyu kaydet',()=>{if(!c.length)return;list.push(c);save();combos()},'m');
+ list.forEach((x,i)=>btn('🗑️ Sil: '+x.map(y=>y[1]).join(', '),()=>{list.splice(i,1);save();combos()}))}
+function backup(){show('Yedekleme','<textarea id="y" rows="5" placeholder="Geri yüklemek için yedeği buraya yapıştır"></textarea><p id="msg" class="center"></p>');
+ btn('📋 Yedeği kopyala',()=>{const t=$('y');t.value=JSON.stringify(data);t.select();let ok=false;try{ok=document.execCommand('copy')}catch{}
+  $('msg').textContent=ok?'Kopyalandı. Notlarına yapıştırıp sakla.':'Kopyalanamadı: kutudaki yazıyı elle kopyala.'},'m');
+ btn('⬇️ Yedeği geri yükle',()=>{try{const x=JSON.parse($('y').value);if(!x.people||!x.colors)throw 0;data=x;save();people()}catch{$('msg').textContent='Kutudaki yedek boş ya da bozuk.'}})}
+
+function water(next){let t=30;show('💧 Su molası','<p class="center">Su iç, nefes al.</p><div class="big" id="s">30</div>');btn('Devam et',next,'m');say('Su molası');
+ timers.push(setInterval(()=>{if(--t<=0){beep();return next()}$('s').textContent=t},1000))}
+function help(){show('Nasıl kullanılır?',[['1. Profil','Adını ekle, seviyeni seç.'],['2. Antrenman','Hazır antrenmana bas ya da menüden bir bölüm seç.'],['3. Padwork ve gölge boksu','Telefonu yatay çevir, geri sayımdan sonra çıkan vuruşu yap.'],['4. Sparring ve refleks','Kırmızının tersine kaç, üstse eğil, altsa zıpla.'],['5. Kayıt','Sorulunca Evet de; Gelişim ve Rekorlar’dan bak.'],['6. Yedek','Güncellemeden önce yedeği kopyala.'],['Güvenlik','Etrafın boş olsun, ısınmadan başlama, ağrı olursa dur.']].map(([a,b])=>`<h2>${a}</h2><p>${b}</p>`).join(''))}
+function about(){show('Hakkında','<div class="streak">HouseMma</div><p class="center"><b>TikTok hesabımız</b><br>HomeMma</p><p class="center"><b>Geliştirici ekip</b><br>Ömer Seyit</p>')}
+
+function progress(){const ds=Object.entries(me().days).sort(),pl=ds.filter(d=>d[1]['Plank (sn)']).slice(-7),max=Math.max(1,...pl.map(d=>d[1]['Plank (sn)']));
+ show('Gelişimim','<h2>En iyi plank</h2>'+(pl.map(([d,v])=>`${esc(d)}: ${+v['Plank (sn)']} sn<div class="bar" style="width:${v['Plank (sn)']/max*100}%"></div>`).join('')||'<p>Henüz plank kaydı yok.</p>')+'<h2>Günlük kayıtlar</h2>'+ds.reverse().map(([d,v])=>`<p><b>${esc(d)}</b><br>${Object.entries(v).map(([k,x])=>esc(k+': '+(Array.isArray(x)?x.join(', '):x))).join('<br>')}</p>`).join(''))}
+function settings(){show('Ayarlar','<h2>Vuruş renkleri</h2>'+Object.keys(STRIKES).map(k=>`<div class="row"><span>${STRIKES[k][0]}</span><input type="color" data-k="${k}" value="${esc(color(k))}"></div>`).join('')+'Seviyem<select id="lv">'+Object.keys(LEVELS).map(l=>`<option ${l===me().level?'selected':''}>${l}</option>`).join('')+'</select><h2>Yedek</h2><textarea id="y" rows="3" placeholder="Yedek metni"></textarea>');
+ const opt=(id,label,list,sel)=>{app.insertAdjacentHTML('beforeend',label+`<select id="${id}">`+list.map(([v,t])=>`<option value="${v}" ${v==sel?'selected':''}>${t}</option>`).join('')+'</select>')};
+ opt('so','Ses',[[0,'Açık'],[1,'Kapalı']],data.mute?1:0);opt('cd','Geri sayım',[[3,'3 saniye'],[5,'5 saniye'],[10,'10 saniye']],data.count||3);opt('th','Tema',Object.keys(THEMES).map(k=>[k,k]),data.theme||'Varsayılan');
+ $('so').onchange=e=>{data.mute=+e.target.value;save()};$('cd').onchange=e=>{data.count=+e.target.value;save()};$('th').onchange=e=>{data.theme=e.target.value;save();theme()};
+ app.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{data.colors[i.dataset.k]=i.value;save()});$('lv').onchange=e=>{me().level=e.target.value;save()};
+ btn('Yedeği metne yaz',()=>{$('y').value=JSON.stringify(data);$('y').select()});
+ btn('Metindeki yedeği yükle',()=>{try{const x=JSON.parse($('y').value);if(!x.people||!x.colors)throw 0;data=x;save();people()}catch{alert('Yedek metni bozuk')}})}
+people();
+</script></body></html>
